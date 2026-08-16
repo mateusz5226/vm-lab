@@ -1,0 +1,47 @@
+$ErrorActionPreference = "SilentlyContinue"
+
+$computerName = $env:COMPUTERNAME
+$currentUser  = $env:USERNAME
+$osInfo       = Get-CimInstance Win32_OperatingSystem
+$osName       = $osInfo.Caption
+$lastBoot     = $osInfo.LastBootUpTime.ToString("yyyy-MM-dd HH:mm:ss")
+
+$netAdapter = Get-NetAdapter | Where-Object Status -eq "Up"
+$ipAddress  = (Get-NetIPAddress -AddressFamily IPv4 | Where-Object { 
+    $_.InterfaceAlias -notlike "*Loopback*" -and $_.InterfaceAlias -notlike "*vEthernet*" 
+}).IPAddress -join ", "
+$macAddress = $netAdapter.MacAddress -join ", "
+
+$ramGB = [math]::Round((Get-CimInstance Win32_PhysicalMemory | Measure-Object -Property Capacity -Sum).Sum / 1GB, 2)
+$disk  = Get-CimInstance Win32_LogicalDisk -Filter "DeviceID='C:'"
+$diskFreeGB  = [math]::Round($disk.FreeSpace / 1GB, 2)
+$diskTotalGB = [math]::Round($disk.Size / 1GB, 2)
+$diskFreePct = [math]::Round(($disk.FreeSpace / $disk.Size) * 100, 1)
+
+$report = @"
+================================================================
+                           RAPORT PC
+================================================================
+Data wygenerowania : $(Get-Date -Format "yyyy-MM-dd HH:mm:ss")
+Nazwa komputera    : $computerName
+Zalogowany user    : $currentUser
+System operacyjny  : $osName
+Ostatni restart    : $lastBoot
+----------------------------------------------------------------
+PARAMETRY SIECIOWE:
+Adres IP (IPv4)    : $ipAddress
+Adres MAC          : $macAddress
+----------------------------------------------------------------
+PAMIEC I DYSK:
+Pamięć RAM         : $ramGB GB
+Dysk C:            : $diskFreeGB GB wolne z $diskTotalGB GB ($diskFreePct% wolnego miejsca)
+================================================================
+"@
+
+Write-Host $report -ForegroundColor Cyan
+
+$desktopPath = [Environment]::GetFolderPath("Desktop")
+$outputPath  = Join-Path $desktopPath "DiagReport_$computerName.txt"
+$report | Out-File -FilePath $outputPath -Encoding utf8
+
+Write-Host "`n[+] Raport pomyślnie zapisany: $outputPath" -ForegroundColor Green
